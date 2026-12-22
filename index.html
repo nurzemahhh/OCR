@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuroOCR V33</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js"></script>
+<style>
+:root{--ink:#16233f;--mut:#5d6b85;--acc:#4d7cfe;--ok:#15803d;--wn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(135deg,#e7f0ff,#fbf1ff 50%,#e6fff5)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(45vw 45vw at 8% 8%,#a9c8ff99,transparent 70%),radial-gradient(40vw 40vw at 92% 18%,#ffc6ec88,transparent 70%),radial-gradient(45vw 45vw at 55% 100%,#a6f2d199,transparent 70%)}
+.gl{background:rgba(255,255,255,.5);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid rgba(255,255,255,.85);border-radius:20px;box-shadow:0 14px 40px -14px rgba(30,70,140,.28),inset 0 1px 0 #fff}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 24px 18px;padding:14px 20px}
+.logo{font-weight:800;font-size:20px;letter-spacing:-.02em}.logo b{color:var(--acc)}
+.pill{font-size:12px;padding:5px 11px;border-radius:99px;background:#fff9}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:0 24px 28px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+@media(max-width:560px){header{margin:10px}.grid{padding:0 10px 20px}}
+.card{padding:18px;min-width:0}
+h2{font-size:13px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.drop{border:2px dashed #8fb0ea;border-radius:16px;padding:22px;text-align:center;cursor:pointer;transition:transform .25s,background .2s}
+.drop:hover,.drop.over{background:#fff8;transform:translateY(-2px)}
+:focus-visible{outline:3px solid #4d7cfe88;outline-offset:2px}
+button{font:inherit;font-size:13px;padding:8px 12px;border-radius:11px;border:1px solid #fffc;background:#ffffffd9;color:var(--ink);cursor:pointer;transition:transform .15s}
+button:hover:not(:disabled){transform:translateY(-1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pri{background:linear-gradient(135deg,#4d7cfe,#7d5cff);color:#fff;border:0}
+select{font:inherit;width:100%;padding:9px;border-radius:11px;border:1px solid #fffc;background:#ffffffd9}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.meta{font-size:12px;color:var(--mut)}
+.stage{margin-top:12px;height:320px;overflow:auto;border-radius:14px;background:#fff6;display:flex;justify-content:center;align-items:flex-start;padding:10px}
+.stage img{max-width:100%;transition:transform .3s;transform-origin:center center}
+.q{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:#fffa;margin-bottom:8px;cursor:pointer;transition:transform .2s}
+.q:hover{transform:translateX(3px)}.q.sel{outline:2px solid var(--acc)}
+.st{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.s-ok{background:#dcfce7;color:var(--ok)}.s-rv{background:#fef3c7;color:var(--wn)}.s-bad{background:#fee2e2;color:var(--bad)}.s-run{background:#dbeafe;color:#1d4ed8}.s-q{background:#eef2f7;color:var(--mut)}
+.field{padding:10px 12px;border-radius:12px;background:#fffb;margin-bottom:8px;border:1px solid transparent}
+.field.rv{border-color:#f59e0b;background:#fffbebcc}
+.field .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.field .k{font-size:12px;color:var(--mut)}
+.field .v{font-weight:600;word-break:break-word;white-space:pre-wrap;margin:2px 0}
+.banner{padding:14px 16px;border-radius:14px;margin-bottom:12px;border-left:4px solid}
+.banner.ok{border-color:var(--ok);background:#f0fdf4cc}.banner.rv{border-color:#f59e0b;background:#fffbebcc}.banner.bad{border-color:var(--bad);background:#fef2f2cc}
+pre{background:#0f172aee;color:#e2e8f0;padding:12px;border-radius:12px;overflow:auto;max-height:260px;font-size:12px;white-space:pre-wrap;word-break:break-word}
+.bar{height:6px;border-radius:9px;background:#fff8;overflow:hidden;margin:12px 0 4px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4d7cfe,#7d5cff);transition:width .4s}
+.steps{padding:0;margin:10px 0 0}.steps li{list-style:none;padding:3px 0;color:var(--mut)}.steps li.on{color:var(--ink);font-weight:600}.steps li.done{color:var(--ok)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:12px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#16233f;color:#fff;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="gl">
+  <div class="logo">Neuro<b>OCR</b> <span class="pill">V33</span></div>
+  <div class="row"><span class="pill" id="sys">Engine: loading…</span><span class="pill">Processed in your browser · no API keys</span></div>
+</header>
+<main class="grid">
+<div class="col">
+  <section class="gl card">
+    <h2>1 · Upload</h2>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload documents. Click or drop JPG, PNG or WEBP files">
+      <strong>Drop images here or click to browse</strong>
+      <div class="meta">JPG · JPEG · PNG · WEBP · up to 15 MB each · up to 20 files</div>
+    </div>
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <div id="queue" style="margin-top:12px"></div>
+    <h2 style="margin-top:14px">2 · Profile</h2>
+    <select id="prof" aria-label="Document profile">
+      <option value="auto">Auto Detect</option>
+      <option value="mykad">Malaysia MyKad</option>
+      <option value="mypr">Malaysia MyPR</option>
+      <option value="mypass">Malaysia Passport</option>
+      <option value="td3">International Passport / ICAO TD3</option>
+      <option value="dl">Malaysia Driving Licence</option>
+      <option value="cidb">CIDB PPK / SPKK / STB / Certificate</option>
+      <option value="ssm">SSM Business Registration / Renewal / Profile</option>
+      <option value="invoice">Invoice / Receipt</option>
+      <option value="form">Form / Application</option>
+      <option value="cert">Certificate / Licence</option>
+      <option value="general">General Document</option>
+      <option value="letter">Letter / Memo</option>
+      <option value="report">Report / Statement</option>
+    </select>
+    <div class="row" style="margin-top:12px">
+      <button class="pri" id="run" disabled>Process</button>
+      <button id="cancel" disabled>Cancel</button>
+      <button id="all" disabled>Process all</button>
+      <button id="retry" disabled>Retry failed</button>
+      <button id="rm" disabled>Remove</button>
+    </div>
+    <ol class="steps" id="steps" aria-live="polite"></ol>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="meta" id="status">Idle.</div>
+  </section>
+  <section class="gl card">
+    <h2>3 · Preview</h2>
+    <div class="row">
+      <button id="zin" aria-label="Zoom in">Zoom +</button>
+      <button id="zout" aria-label="Zoom out">Zoom −</button>
+      <button id="fit">Fit</button>
+      <button id="rl" aria-label="Rotate left 90 degrees">Rotate ⟲</button>
+      <button id="rr" aria-label="Rotate right 90 degrees">Rotate ⟳</button>
+      <button id="reset">Reset view</button>
+    </div>
+    <div class="stage" id="stage"><img id="img" alt="Document preview" hidden></div>
+    <div class="meta" id="imeta">No file selected. Pages: 1 (image files only; PDF input is not enabled in this build).</div>
+  </section>
+</div>
+<section class="gl card" style="min-height:400px">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">4 · Result</h2>
+    <label class="meta"><input type="checkbox" id="dbg"> Debug view</label>
+  </div>
+  <div id="out"><div class="meta">Upload a document and press Process. A result is shown only after the validators have run; uncertain values are marked for review, not guessed.</div></div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const LABEL={mykad:'Malaysia MyKad',mypr:'Malaysia MyPR',mypass:'Malaysia Passport',td3:'International Passport (ICAO TD3)',dl:'Malaysia Driving Licence',cidb:'CIDB Certificate / Registration',ssm:'SSM Document',invoice:'Invoice / Receipt',form:'Form / Application',cert:'Certificate / Licence',general:'General Document',letter:'Letter / Memo',report:'Report / Statement'};
+const FAM={mykad:'mykad',mypr:'mypr',mypass:'passport',td3:'passport',dl:'dl',cidb:'cidb',ssm:'ssm',invoice:'invoice',form:'general',cert:'general',general:'general',letter:'letter',report:'report'};
+const CRIT={mykad:['identity_number'],mypr:['identity_number'],mypass:['passport_number','mrz_check_digits_valid'],td3:['passport_number','mrz_check_digits_valid'],dl:['identity_number'],cidb:['certificate_number'],ssm:['registration_number'],invoice:['invoice_number','total'],letter:[],report:[],general:[],form:[],cert:[]};
+const SIG={
+  mykad:[[/MYKAD|KAD PENGENALAN/i,3],[/WARGANEGARA|MALAYSIA/i,1]],
+  mypr:[[/MYPR|PERMANENT RESIDENT|PENDUDUK TETAP/i,3],[/\bPNL\b/,2]],
+  td3:[[/^P<[A-Z<]{3}/m,4],[/PASSPORT|PASPOR/i,2]],
+  dl:[[/DRIVING LICEN[CS]E|LESEN MEMANDU/i,3],[/\bCLASS\b|KELAS/i,1]],
+  cidb:[[/\bCIDB\b|PEMBANGUNAN INDUSTRI BINAAN/i,3],[/\b(PPK|SPKK|STB)\b/,2]],
+  ssm:[[/\bSSM\b|SURUHANJAYA SYARIKAT|COMPANIES COMMISSION|BUSINESS REGISTRATION/i,3]],
+  invoice:[[/\bINVOICE\b|\bRECEIPT\b|\bRESIT\b/i,3],[/\bTOTAL\b|\bSUBTOTAL\b|\bTAX\b/i,1]],
+  letter:[[/\bDEAR\b|SINCERELY|YOURS FAITHFULLY|\bMEMO(RANDUM)?\b/i,3]],
+  report:[[/\bREPORT\b|\bSTATEMENT\b/i,2],[/\bSUMMARY\b|\bSECTION\b/i,1]],
+  form:[[/APPLICATION FORM|BORANG|PERMOHONAN/i,3]],
+  cert:[[/CERTIFICATE|SIJIL|LICEN[CS]E/i,2]]
+};
+const NOISE=/^(user\s*kd|diy data|ziydata|scan to verify)$/i;
+const MRZ_WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
+const STEPS=['Preparing image','Reading document','Identifying document','Verifying critical fields','Building structured result'];
+const REV=new Set(['REVIEW_REQUIRED','CONFLICT','INVALID','LOW_CONFIDENCE']);
+const STXT={VERIFIED:'Verified',HIGH_CONFIDENCE:'High',MEDIUM_CONFIDENCE:'Medium',LOW_CONFIDENCE:'Low',REVIEW_REQUIRED:'Review Required',NOT_DETECTED:'Not detected',INVALID:'Invalid',CONFLICT:'Conflict'};
+const SCLS={VERIFIED:'s-ok',HIGH_CONFIDENCE:'s-ok',MEDIUM_CONFIDENCE:'s-ok',LOW_CONFIDENCE:'s-rv',REVIEW_REQUIRED:'s-rv',NOT_DETECTED:'s-q',INVALID:'s-bad',CONFLICT:'s-bad'};
+const QSTAT={queued:['Queued','s-q'],processing:['Processing','s-run'],completed:['Completed','s-ok'],review:['Review Required','s-rv'],failed:['Failed','s-bad'],cancelled:['Cancelled','s-q']};
+
+let items=[],sel=-1,zoom=1,uid=0,worker=null,cancelled=false,running=false;
+
+/* ---------- helpers ---------- */
+const fail=(code,msg)=>{const e=new Error(msg||code);e.code=code;return e};
+const lv=(t,re)=>{const m=t.match(re);return m&&m[1]?(m[1].replace(/\s+/g,' ').trim()||null):null};
+const fmtNric=d=>`${d.slice(0,6)}-${d.slice(6,8)}-${d.slice(8)}`;
+const PB_OK=p=>(p>=1&&p<=16)||(p>=21&&p<=59)||p===82;
+function validNric(d){
+  if(!/^\d{12}$/.test(d))return false;
+  const y=+d.slice(0,2),m=+d.slice(2,4),dd=+d.slice(4,6),yr=y>26?1900+y:2000+y;
+  if(m<1||m>12||dd<1)return false;
+  return dd<=new Date(Date.UTC(yr,m,0)).getUTCDate()&&PB_OK(+d.slice(6,8));
+}
+function nricCands(t){
+  const out=[],L=t.split(/\r?\n/);
+  for(const l of L){for(const m of l.replace(/\s/g,'').matchAll(/(\d{6})-?(\d{2})-?(\d{4})/g)){const d=m[1]+m[2]+m[3];if(validNric(d))out.push({v:d,m:'strict'})}}
+  for(const l of L){
+    if(!/NRIC|K\/P|\bKP\b|PENGENALAN|IDENTITY|NO\.?\s*(IC|K\/P)/i.test(l))continue;
+    for(const m of l.replace(/\s/g,'').matchAll(/[0-9OQDILZSGTB|!]{6}-?[0-9OQDILZSGTB|!]{2}-?[0-9OQDILZSGTB|!]{4}/g)){
+      const d=m[0].replace(/-/g,'').replace(/[OQD]/g,'0').replace(/[IL|!]/g,'1').replace(/Z/g,'2').replace(/S/g,'5').replace(/G/g,'6').replace(/T/g,'7').replace(/B/g,'8');
+      if(/^\d{12}$/.test(d)&&validNric(d)&&!out.some(o=>o.v===d))out.push({v:d,m:'rec'});
+    }
+  }
+  return out;
+}
+function resolveNric(T){
+  const map=new Map();
+  T.forEach(t=>{const cs=nricCands(t);[...new Set(cs.map(c=>c.v))].forEach(v=>{const e=map.get(v)||{n:0,rec:false};e.n++;if(cs.some(c=>c.v===v&&c.m==='rec'))e.rec=true;map.set(v,e)})});
+  if(!map.size)return{digits:null,field:{value:null,status:'NOT_DETECTED',confidence:0,reason:'No structurally valid Malaysian NRIC was read',source:'none',evidence:{passes_agreeing:0,validation_passed:false}}};
+  if(map.size>1)return{digits:null,field:{value:null,status:'REVIEW_REQUIRED',confidence:0.2,reason:'Conflicting valid NRIC readings',candidates:[...map.keys()].map(fmtNric),source:'multi_pass',evidence:{passes_agreeing:0,validation_passed:true}}};
+  const [[v,e]]=[...map];
+  const st=e.rec?(e.n>=2?'HIGH_CONFIDENCE':'REVIEW_REQUIRED'):(e.n>=2?'VERIFIED':'HIGH_CONFIDENCE');
+  return{digits:v,field:{value:fmtNric(v),status:st,confidence:st==='VERIFIED'?0.98:st==='HIGH_CONFIDENCE'?0.9:0.5,source:e.rec?'constrained_recovery':'ocr_pass',source_type:'ocr',reason:e.rec?'Constrained OCR-confusion recovery was needed':null,evidence:{passes_agreeing:e.n,total_passes:T.length,validation_passed:true,recovery_used:e.rec}}};
+}
+const HDR=/MYKAD|MALAYSIA|KAD|PENGENALAN|IDENTITY|WARGANEGARA|NRIC|PASSPORT|PASPOR|DRIVING|LESEN|CLASS|ALAMAT|ADDRESS|AGAMA|RELIGION|NAMA|NAME|CERTIFICATE|INVOICE|SSM|CIDB/i;
+const STOP=/^(NRIC|NAMA|NAME|AGAMA|RELIGION|JANTINA|SEX|WARGANEGARA|CITIZEN|TARIKH|DATE|DRIVING|CLASS|KELAS|PASSPORT)\b/i;
+function nameOf(t){
+  const m=t.match(/^\s*(?:NAMA|NAME)\s*[:\-]?\s*([^\n]+)/im);
+  if(m&&m[1].trim().length>2&&!HDR.test(m[1]))return m[1].trim();
+  const L=t.split(/\r?\n/).map(s=>s.trim()),i=L.findIndex(s=>/\d{6}-?\d{2}-?\d{4}/.test(s.replace(/\s/g,'')));
+  for(let j=i-1;i>0&&j>=Math.max(0,i-3);j--){const s=L[j];if(/^[A-Z][A-Z'\/.\- ]{4,}$/.test(s)&&s.split(' ').length>=2&&!HDR.test(s))return s}
+  return null;
+}
+function addrOf(t){
+  const L=t.split(/\r?\n/).map(s=>s.trim()),i=L.findIndex(s=>/^(ALAMAT|ADDRESS)\b/i.test(s));
+  if(i<0)return null;
+  const out=[L[i].replace(/^(ALAMAT|ADDRESS)\s*[:\-]?\s*/i,'')];
+  for(let j=i+1;j<L.length&&out.length<6;j++){const s=L[j];if(!s||STOP.test(s)||/\d{6}-?\d{2}-?\d{4}/.test(s.replace(/\s/g,'')))break;out.push(s)}
+  return out.filter(Boolean).join(', ')||null;
+}
+function fromPasses(vals){
+  const got=vals.filter(Boolean).map(v=>v.trim()).filter(Boolean);
+  if(!got.length)return{value:null,status:'NOT_DETECTED',confidence:0,source:'none',evidence:{passes_agreeing:0,total_passes:vals.length,validation_passed:null}};
+  const keys=new Map();
+  got.forEach(v=>{const k=v.replace(/\s+/g,' ').toUpperCase();if(!keys.has(k))keys.set(k,{raw:v,n:0});keys.get(k).n++});
+  if(keys.size>1)return{value:null,status:'CONFLICT',confidence:0.3,reason:'OCR passes disagree; choose manually',candidates:[...keys.values()].map(x=>x.raw),source:'multi_pass',evidence:{passes_agreeing:0,total_passes:vals.length,validation_passed:null}};
+  const [only]=keys.values();
+  return{value:only.raw,status:only.n>=2?'HIGH_CONFIDENCE':'MEDIUM_CONFIDENCE',confidence:only.n>=2?0.93:0.78,source:'ocr_pass',source_type:'ocr',evidence:{passes_agreeing:only.n,total_passes:vals.length,validation_passed:null}};
+}
+const per=(P,fn)=>fromPasses(P.map(p=>fn(p.t)));
+function genderOf(P,nr){
+  const pr=per(P,t=>/\b(LELAKI|MALE)\b/i.test(t)?'Male':/\b(PEREMPUAN|FEMALE)\b/i.test(t)?'Female':null);
+  if(pr.value||pr.status==='CONFLICT'||!nr.digits)return pr;
+  return{value:+nr.digits.slice(-1)%2?'Male':'Female',status:'MEDIUM_CONFIDENCE',confidence:0.85,source:'derived_from_nric',source_type:'derived',reason:'Derived from a valid NRIC; no printed gender found',evidence:{passes_agreeing:0,validation_passed:true}};
+}
+const DATE_RE='\\d{1,2}[\\/\\-. ][A-Za-z0-9]{2,9}[\\/\\-. ]\\d{4}|\\d{1,2}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{4}';
+const REG=t=>{const m=t.match(/\b(\d{12}|\d{6,8}-[A-Z])\b/);return m?m[1]:null};
+const COMP=/(?:COMPANY NAME|NAMA SYARIKAT|BUSINESS NAME|NAMA PERNIAGAAN)\s*[:\-]?\s*([^\n]{3,120})/i;
+const NOT=(r)=>({value:null,status:'NOT_DETECTED',confidence:0,reason:r,source:'none',evidence:{passes_agreeing:0,validation_passed:null}});
+const TITLE=t=>t.split(/\n/).map(s=>s.trim()).find(Boolean)||null;
+
+/* ---------- ICAO TD3 / MRZ ---------- */
+const CK=s=>{let t=0;const w=[7,3,1];for(let i=0;i<s.length;i++){const c=s[i];const v=c==='<'?0:/\d/.test(c)?+c:c.charCodeAt(0)-55;if(v<0||v>35)return -1;t+=v*w[i%3]}return t%10};
+const ckOk=(s,c)=>/^\d$/.test(c)&&CK(s)===+c;
+const NUMFIX=s=>s.replace(/O/g,'0').replace(/[IL]/g,'1').replace(/Z/g,'2').replace(/S/g,'5').replace(/G/g,'6').replace(/T/g,'7').replace(/B/g,'8');
+function calDate(s,kind){
+  if(!/^\d{6}$/.test(s))return null;
+  const y=+s.slice(0,2),m=+s.slice(2,4),d=+s.slice(4,6);
+  const yr=kind==='dob'?(y>26?1900+y:2000+y):2000+y;
+  if(m<1||m>12||d<1||d>new Date(Date.UTC(yr,m,0)).getUTCDate())return null;
+  return`${yr}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+function parseTD3(a,b){
+  const rep=[];
+  const docNo=b.slice(0,9),docCk=b[9];
+  let dob=b.slice(13,19),dobCk=b[19],exp=b.slice(21,27),expCk=b[27];
+  const pers=b.slice(28,42),persCk=b[42],sex=b[20],comp=b[43];
+  if(!(ckOk(dob,dobCk)&&calDate(dob,'dob'))&&ckOk(NUMFIX(dob),dobCk)&&calDate(NUMFIX(dob),'dob')){dob=NUMFIX(dob);rep.push('date_of_birth')}
+  if(!(ckOk(exp,expCk)&&calDate(exp,'exp'))&&ckOk(NUMFIX(exp),expCk)&&calDate(NUMFIX(exp),'exp')){exp=NUMFIX(exp);rep.push('date_of_expiry')}
+  const c={doc:ckOk(docNo,docCk),dob:ckOk(dob,dobCk)&&!!calDate(dob,'dob'),exp:ckOk(exp,expCk)&&!!calDate(exp,'exp'),
+    pers:(/^<+$/.test(pers)&&persCk==='<')?true:ckOk(pers,persCk),sex:/^[MFX<]$/.test(sex),
+    comp:ckOk(docNo+docCk+dob+dobCk+exp+expCk+pers+persCk,comp)};
+  const nm=a.slice(5).split('<<');
+  const surname=nm[0].replace(/</g,' ').trim(),given=(nm[1]||'').split('<').filter(Boolean).join(' ');
+  const sx={M:'M',F:'F'}[sex]||'X';
+  return{ok:Object.values(c).every(Boolean),checks:c,repairs:rep,l1:a,l2:b,f:{
+    type:a[0]+(a[1]!=='<'?a[1]:''),issuer:a.slice(2,5).replace(/</g,''),nationality:b.slice(10,13).replace(/</g,''),
+    surname,given,name:[given,surname].filter(Boolean).join(' '),docNo:docNo.replace(/<+$/,''),
+    dobRaw:b.slice(13,19),dob:calDate(dob,'dob'),expRaw:b.slice(21,27),exp:calDate(exp,'exp'),sex:sx}};
+}
+function mrzResult(texts){
+  const pairs=[];
+  for(const t of texts){
+    const L=t.split(/\n/).map(s=>s.replace(/\s/g,'').toUpperCase()).filter(s=>/^[A-Z0-9<]{30,}$/.test(s));
+    for(let i=0;i<L.length-1;i++)if(L[i].length===44&&L[i+1].length===44&&L[i][0]==='P')pairs.push([L[i],L[i+1]]);
+  }
+  if(!pairs.length)return null;
+  const parsed=pairs.map(([a,b])=>({key:a+'|'+b,...parseTD3(a,b)}));
+  const valid=parsed.filter(p=>p.ok),keys=[...new Set(valid.map(p=>p.key))];
+  if(keys.length>1)return{conflict:true,lines:keys.map(k=>k.split('|')[0])};
+  const best=valid[0]||parsed[0];
+  return{...best,passes:parsed.filter(p=>p.key===best.key).length};
+}
+
+/* ---------- classification ---------- */
+function classify(text,hasNric){
+  const s={};
+  for(const k in SIG)s[k]=SIG[k].reduce((a,[re,w])=>a+(re.test(text)?w:0),0);
+  if(hasNric)s.mykad+=2;
+  const r=Object.entries(s).sort((a,b)=>b[1]-a[1]),[top,ts]=r[0],ss=r[1]?r[1][1]:0;
+  const alternatives=r.slice(1,4).filter(([,v])=>v>0).map(([k,v])=>({profile:k,score:v}));
+  if(ts<3)return{profile:null,confidence:0,alternatives};
+  return{profile:top,confidence:+Math.min(0.97,0.5+0.1*(ts-ss)).toFixed(2),alternatives};
+}
+
+/* ---------- image pipeline ---------- */
+function decodeFile(file){
+  const url=URL.createObjectURL(file),img=new Image();img.src=url;
+  return img.decode().then(()=>({img,url}),()=>{URL.revokeObjectURL(url);throw fail('CORRUPT','The image could not be decoded. It may be corrupted; upload a new copy.')});
+}
+function draw(img,rot,gray){
+  const sw=img.naturalWidth,sh=img.naturalHeight,long=Math.max(sw,sh);
+  const k=long<1200?2000/long:long>3200?3200/long:1;
+  const w=Math.round(sw*k),h=Math.round(sh*k),swap=rot%180!==0;
+  const c=document.createElement('canvas');c.width=swap?h:w;c.height=swap?w:h;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.drawImage(img,-w/2,-h/2,w,h);
+  if(gray)enhance(c);
+  return c;
+}
+function enhance(c){
+  const x=c.getContext('2d'),w=c.width,h=c.height,d=x.getImageData(0,0,w,h),p=d.data,hist=new Uint32Array(256),n=w*h;
+  for(let i=0;i<p.length;i+=4){const g=Math.round(.299*p[i]+.587*p[i+1]+.114*p[i+2]);p[i]=p[i+1]=p[i+2]=g;hist[g]++}
+  let lo=0,hi=255,acc=0;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=n*.01){lo=v;break}}
+  acc=0;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>=n*.01){hi=v;break}}
+  const s=255/Math.max(1,hi-lo);
+  for(let i=0;i<p.length;i+=4){const v=Math.min(255,Math.max(0,(p[i]-lo)*s));p[i]=p[i+1]=p[i+2]=v}
+  x.putImageData(d,0,0);
+}
+function analyze(c){
+  const w=c.width,h=c.height,p=c.getContext('2d').getImageData(0,0,w,h).data,n=w*h,g=new Float32Array(n);
+  let s=0,q=0,br=0;
+  for(let i=0,j=0;j<n;i+=4,j++){const v=.299*p[i]+.587*p[i+1]+.114*p[i+2];g[j]=v;s+=v;q+=v*v;if(v>245)br++}
+  const mean=s/n,sd=Math.sqrt(Math.max(0,q/n-mean*mean));
+  let vr=0,k=0;
+  for(let y=1;y<h-1;y+=2)for(let x=1;x<w-1;x+=2){const i=y*w+x,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];vr+=l*l;k++}
+  const sharp=vr/Math.max(1,k);
+  return{sd,brightness:+(mean/255).toFixed(3),contrast:+(sd/128).toFixed(3),blur:+(1-Math.min(1,sharp/600)).toFixed(3),glare_risk:+(br/n).toFixed(3),resolution_quality:+Math.min(1,Math.min(w,h)/1200).toFixed(3),skew_angle:'not estimated in this build',crop_quality:'not estimated in this build'};
+}
+function qualityWarnings(q,long){
+  const w=[];
+  if(q.blur>0.8)w.push('Image is too blurred to verify critical fields. Please upload a clearer image.');
+  if(q.contrast<0.15)w.push('Low contrast: fine print may be unreadable.');
+  if(q.brightness<0.2||q.brightness>0.9)w.push('Exposure is extreme; photograph the document under even light.');
+  if(q.glare_risk>0.08)w.push('Possible glare over part of the document; text under it may be obscured.');
+  if(long<900)w.push('Low resolution: the longest side is under 900 px.');
+  return w;
+}
+const pass=async(canvas,psm,wl='')=>{
+  const w=await getWorker();
+  await w.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:wl});
+  const r=await Promise.race([w.recognize(canvas),new Promise((_,rj)=>setTimeout(()=>rj(fail('TIMEOUT','OCR timed out. Try a smaller image or retry.')),90000))]);
+  if(cancelled)throw fail('CANCELLED','Processing was cancelled.');
+  return{text:r.data.text||''};
+};
+async function getWorker(){
+  if(!worker){
+    if(!window.Tesseract)throw fail('ENGINE','OCR provider failure: the OCR engine did not load. Check your network connection and retry.');
+    worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')$('bar').style.width=Math.round(m.progress*100)+'%'}});
+  }
+  return worker;
+}
+
+/* ---------- field extraction per family ---------- */
+const EXT={
+  mykad:(P,nr)=>({F:{identity_number:nr.field,name:per(P,nameOf),address:per(P,addrOf),citizenship:per(P,t=>lv(t,/(?:WARGANEGARA|CITIZENSHIP)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),gender:genderOf(P,nr)}}),
+  mypr:(P,nr)=>({F:{identity_number:nr.field,name:per(P,nameOf),address:per(P,addrOf),country_of_origin:per(P,t=>lv(t,/(?:COUNTRY OF ORIGIN|NEGARA ASAL)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,40})/i)||(/\bPNL\b/.test(t)?'PNL':null)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),residency_status:per(P,t=>lv(t,/(PERMANENT RESIDENT|PENDUDUK TETAP|CITIZEN)/i)),gender:genderOf(P,nr)}}),
+  dl:(P,nr)=>({F:{name:per(P,nameOf),identity_number:nr.field,nationality:per(P,t=>lv(t,/NATIONALITY\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),class:per(P,t=>lv(t,/(?:CLASS|KELAS)\s*[:\-]?\s*([A-Z0-9][A-Z0-9 ,\/]{0,30})/i)),valid_from:per(P,t=>lv(t,new RegExp(`(?:VALID FROM|DARI|ISSUED)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),valid_until:per(P,t=>lv(t,new RegExp(`(?:VALID UNTIL|VALID TO|HINGGA|EXPIRY)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),address:per(P,addrOf)}}),
+  passport:(P,nr,m,prof,W,E)=>{
+    const F={};['document_type','type','country_code','passport_number','name','nationality','identity_number','date_of_birth','gender','place_of_birth','date_of_issue','date_of_expiry','issuing_office','mrz_line_1','mrz_line_2','mrz_check_digits_valid','mrz_structural_confidence'].forEach(k=>F[k]=NOT('Not present in the MRZ; visible-zone parsing is not implemented in this build'));
+    if(prof==='mypass')F.identity_number=nr.field;
+    if(!m){W.push('MRZ not found: two 44-character TD3 lines were not read, so passport fields were not populated. Upload a sharper photo of the biodata page.');return{F}}
+    if(m.conflict){F.mrz_line_1={value:null,status:'CONFLICT',confidence:0,reason:'Conflicting valid MRZ readings',candidates:m.lines,source:'multi_pass',evidence:{passes_agreeing:0,validation_passed:false}};return{F}}
+    const f=m.f,ok=m.ok,ev={passes_agreeing:m.passes,validation_passed:ok};
+    const mf=v=>({value:v,status:ok?'VERIFIED':'INVALID',confidence:ok?0.99:0,source:'mrz',source_type:'mrz',evidence:ev});
+    F.document_type=mf(prof==='mypass'?'Malaysia Passport':LABEL.td3);
+    F.type=mf(f.type);F.country_code=mf(f.issuer);F.passport_number=mf(f.docNo);F.name=mf(f.name);F.nationality=mf(f.nationality);
+    F.date_of_birth=mf({raw:f.dobRaw,normalized:f.dob});F.gender=mf({M:'Male',F:'Female',X:'Unspecified (X)'}[f.sex]);
+    F.date_of_expiry=mf({raw:f.expRaw,normalized:f.exp});F.mrz_line_1=mf(m.l1);F.mrz_line_2=mf(m.l2);
+    F.mrz_check_digits_valid={value:ok,status:ok?'VERIFIED':'INVALID',confidence:ok?0.99:0,source:'mrz',source_type:'mrz',evidence:ev};
+    F.mrz_structural_confidence={value:ok?0.9999:0,status:ok?'VERIFIED':'INVALID',confidence:ok?0.99:0,source:'mrz',source_type:'mrz',reason:'Structural validation indicator only; not a per-pixel OCR probability',evidence:ev};
+    if(!ok){const bad=Object.entries(m.checks).filter(([,v])=>!v).map(([k])=>k);E.push(`MRZ validation failed: ${bad.join(', ')}. Fail-closed: MRZ-derived fields are marked INVALID.`)}
+    if(m.repairs.length)W.push(`Constrained numeric repair applied and validated by check digit: ${m.repairs.join(', ')}.`);
+    return{F};
+  },
+  invoice:(P)=>{
+    const F={invoice_number:per(P,t=>lv(t,/(?:INVOICE|INV)\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]*)/i)),invoice_date:per(P,t=>lv(t,new RegExp(`(?:INVOICE DATE|DATE)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),currency:per(P,t=>lv(t,/\b(MYR|RM|USD|SGD|EUR)\b/)),subtotal:per(P,t=>lv(t,/^\s*SUB\s*TOTAL[^\n\d]*([\d,]+\.\d{2})/im)),tax:per(P,t=>lv(t,/^\s*(?:SST|TAX|GST)[^\n\d]*([\d,]+\.\d{2})/im)),discount:per(P,t=>lv(t,/^\s*DISCOUNT[^\n\d]*([\d,]+\.\d{2})/im)),total:per(P,t=>lv(t,/^\s*(?:GRAND\s+)?TOTAL[^\n\d]*([\d,]+\.\d{2})/im)),line_items:{value:[],status:'NOT_DETECTED',confidence:0,reason:'Line-item table parsing is not implemented in this build; see full transcription',source:'none',evidence:{passes_agreeing:0,validation_passed:null}},payment_information:NOT('Not parsed in this build')};
+    return{F,mismatch:true};
+  },
+  ssm:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),registration_date:per(P,t=>lv(t,/(?:REGISTRATION DATE|TARIKH PENDAFTARAN|DATE OF REGISTRATION)\s*[:\-]?\s*([^\n]{6,20})/i)),business_type:per(P,t=>lv(t,/(?:BUSINESS TYPE|JENIS PERNIAGAAN)\s*[:\-]?\s*([^\n]{3,60})/i)),status:per(P,t=>lv(t,/STATUS\s*[:\-]?\s*([A-Z ]{4,30})/i)),registered_address:per(P,addrOf),nature_of_business:per(P,t=>lv(t,/(?:NATURE OF BUSINESS|NATURE OF BUSINESS \(AKTIVITI\))\s*[:\-]?\s*([^\n]{3,120})/i)),expiry_date:per(P,t=>lv(t,/(?:EXPIRY|TARIKH LUPUT|VALID UNTIL)\s*[:\-]?\s*([^\n]{6,20})/i))}}),
+  cidb:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),certificate_number:per(P,t=>lv(t,/(?:CERTIFICATE NO|CERT\.? NO|NO\.? SIJIL)\s*[:\-.]?\s*([A-Z0-9\-\/]{3,})/i)),grade:per(P,t=>lv(t,/\bGRADE\s*[:\-]?\s*(G\d|[A-Z]\d?)\b/i)),category:per(P,t=>lv(t,/CATEGORY\s*[:\-]?\s*([^\n]{3,60})/i)),specialisation:per(P,t=>lv(t,/(?:SPECIALISATION|SPECIALIZATION|KHUSUS)\s*[:\-]?\s*([^\n]{3,60})/i)),validity_until:per(P,t=>lv(t,/(?:VALID UNTIL|VALIDITY|SAH SEHINGGA)\s*[:\-]?\s*([^\n]{6,20})/i)),business_address:per(P,addrOf)}}),
+  letter:(P)=>({F:{date:per(P,t=>lv(t,new RegExp(`\\b(${DATE_RE})\\b`,'i'))),reference:per(P,t=>lv(t,/(?:OUR REF|REF(?:ERENCE)?|RUJUKAN)\s*[:.\-]?\s*([^\n]{2,60})/i)),subject:per(P,t=>lv(t,/^\s*(?:RE|SUBJECT|PERIHAL)\s*[:\-]\s*([^\n]{2,120})/im)),salutation:per(P,t=>lv(t,/^\s*(DEAR\s[^\n]{2,60})/im)),closing:per(P,t=>lv(t,/(SINCERELY|YOURS FAITHFULLY|YOURS SINCERELY|REGARDS)[^\n]{0,40}/i))}}),
+  report:(P)=>({F:{title:per(P,TITLE)}}),
+  general:(P)=>({F:{document_type:{value:'General Document',status:'VERIFIED',confidence:1,source:'profile',source_type:'profile',evidence:{passes_agreeing:P.length,validation_passed:true}}}})
+};
+function sectionsOf(t){
+  const out=[];let cur={heading:null,lines:[]};
+  for(const l of t.split('\n')){const s=l.trim();if(!s)continue;
+    if(/^[A-Z0-9 .&\/-]{3,60}:?$/.test(s)&&/[A-Z]{3}/.test(s)){if(cur.heading||cur.lines.length)out.push(cur);cur={heading:s,lines:[]}}
+    else cur.lines.push(s)}
+  if(cur.heading||cur.lines.length)out.push(cur);
+  return out;
+}
+const tablesOf=t=>{const rows=t.split('\n').map(l=>l.split(/\t|\s{2,}|\|/).map(s=>s.trim()).filter(Boolean)).filter(r=>r.length>=3);return rows.length?[{rows}]:[]};
+
+/* ---------- processing ---------- */
+const CRITICAL_LABEL=k=>k.replace(/_/g,' ').replace(/^\w/,c=>c.toUpperCase());
+async function processItem(it){
+  cancelled=false;it.status='processing';it.error=null;it.res=null;it.debug=null;
+  renderQueue();renderResult();
+  const T0=performance.now(),tm={};
+  try{
+    setSteps(0);
+    if(!it.img)it.img=await decodeFile(it.file);
+    const img=it.img.img,long=Math.max(img.naturalWidth,img.naturalHeight);
+    const base=draw(img,it.rot,false),q=analyze(base);
+    if(q.sd<5)throw fail('BLANK','This page appears blank. No readable text was found.');
+    const gc=draw(img,it.rot,true),W=qualityWarnings(q,long);
+    tm.prepare=Math.round(performance.now()-T0);
+    await tick();
+    setSteps(1);const T1=performance.now();
+    const A=await pass(gc,6),B=await pass(base,11);
+    let C=null;
+    if(/P[<K][A-Z]{3}/.test((A.text+B.text).replace(/\s/g,''))){C=await pass(gc,6,MRZ_WL)}
+    tm.read=Math.round(performance.now()-T1);
+    setSteps(2);const T2=performance.now();
+    const clean=t=>t.split('\n').filter(l=>{if(NOISE.test(l.trim())){dropped.push(l.trim());return false}return true}).join('\n');
+    const dropped=[];
+    const P=[{name:'A_enhanced_psm6',t:clean(A.text)},{name:'B_color_psm11',t:clean(B.text)}];
+    if(dropped.length)W.push(`Excluded ${new Set(dropped).size} overlay/annotation line type(s) from structured fields: ${[...new Set(dropped)].join(' | ')}`);
+    const allText=[A.text,B.text,C?C.text:''];
+    if(allText.every(t=>t.trim().length<3))throw fail('NOTEXT','No readable text was found on this document.');
+    const nr=resolveNric(P.map(p=>p.t));
+    const mrz=mrzResult(allText);
+    const cls=classify(allText.join('\n'),!!nr.digits);
+    let prof,unknown=false;
+    if(it.profile!=='auto')prof=it.profile;
+    else if(cls.profile){prof=cls.profile;if(prof==='td3'&&mrz&&mrz.f&&mrz.f.issuer==='MYS')prof='mypass'}
+    else{prof='general';unknown=true}
+    if(prof==='mypass'&&mrz&&mrz.f&&mrz.f.issuer!=='MYS')W.push(`Malaysia Passport was selected but the MRZ issuing country is ${mrz.f.issuer}. Check the profile.`);
+    if(prof==='td3'&&mrz&&mrz.f&&mrz.f.issuer==='MYS')W.push('MRZ issuing country is MYS; the Malaysia Passport profile may fit better.');
+    tm.identify=Math.round(performance.now()-T2);
+    setSteps(3);const T3=performance.now();
+    const E=[];
+    const famKey=FAM[prof],out=famKey==='passport'?EXT.passport(P,nr,mrz,prof,W,E):(EXT[famKey]||EXT.general)(P,nr,mrz,prof,W,E);
+    const F=out.F;
+    if(out.mismatch){
+      const s=F.subtotal.value,t=F.tax.value,d=F.discount.value,tot=F.total.value;
+      const n=v=>v==null?0:+String(v).replace(/,/g,'');
+      if(tot&&(s||t)&&Math.abs(n(s)+n(t)-n(d)-n(tot))>0.005)W.push('POSSIBLE_TOTAL_MISMATCH: printed subtotal, tax and discount do not add up to the printed total. Printed values were not changed.');
+    }
+    if(unknown)W.push('Document type could not be identified with sufficient confidence. Select a profile manually; the general transcription is shown.');
+    const transcript=P.map(p=>p.t).reduce((a,b)=>b.replace(/\s/g,'').length>a.replace(/\s/g,'').length?b:a,'');
+    const sec=(famKey==='general'||famKey==='report'||famKey==='letter')?sectionsOf(transcript):[];
+    const tables=(famKey==='general'||famKey==='report')?tablesOf(transcript):[];
+    tm.verify=Math.round(performance.now()-T3);
+    setSteps(4);
+    const crit=CRIT[prof]||[];
+    const reviewFields=Object.entries(F).filter(([k,f])=>REV.has(f.status)||(crit.includes(k)&&f.status==='NOT_DETECTED')).map(([k])=>k);
+    const vals=Object.values(F).filter(f=>f.value!=null&&typeof f.confidence==='number');
+    const mean=vals.length?vals.reduce((a,f)=>a+f.confidence,0)/vals.length:0;
+    const cm=crit.length?crit.reduce((a,k)=>a+(F[k]?.confidence||0),0)/crit.length:0;
+    const reviewRequired=reviewFields.length>0||unknown||q.blur>0.8||E.length>0;
+    const passed=E.length===0&&!reviewRequired;
+    const result={
+      success:true,request_id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),
+      document_type:unknown?'Unknown / Manual Profile Selection Required':LABEL[prof],
+      profile_key:prof,classification_confidence:unknown?0:cls.confidence,alternative_candidates:cls.alternatives,
+      processing_time_ms:Math.round(performance.now()-T0),fields:F,tables,sections:sec,full_transcription:transcript,
+      validation:{passed,warnings:W,errors:E},
+      confidence:{overall:+mean.toFixed(3),critical_fields:+cm.toFixed(3),note:'Heuristic, uncalibrated score built from validators and pass agreement. It is not a probability of correctness.'},
+      review_required:reviewRequired,
+      review_fields:reviewFields.map(k=>({field:k,status:F[k].status,reason:F[k].reason||STXT[F[k].status],candidates:F[k].candidates||null})),
+      quality:q,timings_ms:tm
+    };
+    it.debug={passes:[{name:'A',text:A.text},{name:'B',text:B.text},...(C?[{name:'C_mrz',text:C.text}]:[])],timings:tm};
+    it.res=result;
+    it.status=reviewRequired?'review':'completed';
+  }catch(e){
+    if(e.code==='TIMEOUT'&&worker){try{await worker.terminate()}catch{}worker=null}
+    const map={CORRUPT:'Corrupted image',BLANK:'Blank page',NOTEXT:'No readable text',TIMEOUT:'OCR timeout',ENGINE:'OCR provider failure',CANCELLED:'Cancelled'};
+    it.status=e.code==='CANCELLED'?'cancelled':'failed';
+    it.error={title:map[e.code]||'Processing failed',msg:e.message||'An unexpected error occurred. No partial data was saved.'};
+  }
+  it.img&&(it.img=it.img);
+  renderQueue();renderResult();updateButtons();
+}
+const setSteps=i=>{
+  $('steps').replaceChildren(...STEPS.map((s,k)=>el('li',k<i?'done':k===i?'on':'',(k<i?'✓ ':k===i?'● ':'○ ')+s)));
+  $('bar').style.width=((i+1)/STEPS.length*100)+'%';
+  $('status').textContent=STEPS[i]+'…';
+};
+
+/* ---------- queue & UI ---------- */
+const fmtSize=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.round(b/1024)+' KB';
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)}
+function addFiles(list){
+  const OKT=['image/jpeg','image/png','image/webp'];
+  for(const f of [...list]){
+    if(f.type==='application/pdf'){toast(`${f.name}: PDF input is not enabled in this build.`);continue}
+    if(!OKT.includes(f.type)){toast(`${f.name}: unsupported format. Use JPG, PNG or WEBP.`);continue}
+    if(f.size>15*1048576){toast(`${f.name}: file is over 15 MB.`);continue}
+    if(items.length>=20){toast('Queue limit reached (20 files).');break}
+    items.push({id:++uid,file:f,name:f.name.replace(/[\u0000-\u001f]/g,'').slice(0,120),size:f.size,status:'queued',profile:$('prof').value,rot:0,res:null,error:null,img:null,debug:null});
+  }
+  if(items.length&&sel<0)select(0);else{renderQueue();updateButtons()}
+}
+function select(i){
+  sel=i;const it=items[i];
+  $('prof').value=it.profile;
+  const img=$('img');
+  if(it.img){img.src=it.img.url;img.hidden=false}else{img.hidden=true;img.removeAttribute('src')}
+  applyView();
+  $('imeta').textContent=`${it.name} · ${fmtSize(it.size)} · ${it.img?it.img.img.naturalWidth+'×'+it.img.img.naturalHeight+' px':'dimensions after load'} · 1 page · Rotation ${it.rot}°`;
+  renderQueue();renderResult();updateButtons();
+}
+function applyView(){const it=items[sel];$('img').style.transform=`rotate(${it?it.rot:0}deg) scale(${zoom})`}
+function renderQueue(){
+  const q=$('queue');q.replaceChildren();
+  if(!items.length){q.append(el('div','meta','No files yet. Drop up to 20 images to start a batch.'));return}
+  items.forEach((it,i)=>{
+    const d=el('div','q'+(i===sel?' sel':''));d.tabIndex=0;d.setAttribute('role','button');
+    const [t,c]=QSTAT[it.status]||QSTAT.queued;
+    d.append(el('span','',`${it.name} · ${fmtSize(it.size)}`),el('span','st '+c,t));
+    d.onclick=()=>select(i);
+    d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(i)}};
+    q.append(d);
+  });
+}
+function updateButtons(){
+  const it=items[sel],busy=running;
+  $('run').disabled=busy||!it;
+  $('cancel').disabled=!busy;
+  $('all').disabled=busy||!items.some(x=>x.status==='queued'||x.status==='failed'||x.status==='cancelled');
+  $('retry').disabled=busy||!items.some(x=>x.status==='failed');
+  $('rm').disabled=busy||!it;
+  $('zin').disabled=!it;$('zout').disabled=!it;$('fit').disabled=!it;$('rl').disabled=!it;$('rr').disabled=!it;$('reset').disabled=!it;
+}
+function renderResult(){
+  const box=$('out');box.replaceChildren();
+  const it=items[sel];
+  if(!it){box.append(el('div','meta','Upload a document and press Process.'));return}
+  if(it.status==='processing'){box.append(el('div','meta','Processing… results appear here when every validator has run.'));return}
+  if(it.error){const b=el('div','banner bad');b.append(el('strong','',it.error.title),el('div','',it.error.msg));box.append(b);return}
+  const r=it.res;
+  if(!r){box.append(el('div','meta','Not processed yet. Press Process.'));return}
+  const b=el('div','banner '+(r.review_required?'rv':'ok'));
+  b.append(el('strong','',r.review_required?'Review Required':'Passed validation'),
+    el('div','',r.review_required?`${r.review_fields.length} field(s) need a human check before use. Uncertain values are shown as null or with their candidates; nothing was guessed.`:'Every validator for this profile passed. Confirm against the physical document before relying on it.'));
+  box.append(b);
+  box.append(el('div','meta',`Document: ${r.document_type} · classification ${r.classification_confidence?Math.round(r.classification_confidence*100)+'%':'n/a'} · ${r.processing_time_ms} ms · request ${r.request_id.slice(0,8)}`));
+  if(r.alternative_candidates.length)box.append(el('div','meta','Alternatives considered: '+r.alternative_candidates.map(a=>LABEL[a.profile]||a.profile).join(', ')));
+  const crit=CRIT[r.profile_key]||[];
+  const order=[...crit,...Object.keys(r.fields).filter(k=>!crit.includes(k))];
+  const sec=(title,keys)=>{if(!keys.length)return;box.append(el('h2','',title));keys.forEach(k=>box.append(fieldRow(k,r.fields[k])))};
+  sec('Important information',order.slice(0,crit.length||0));
+  sec('Additional information',order.slice(crit.length||0));
+  const v=el('div');
+  if(r.validation.errors.length||r.validation.warnings.length){
+    v.append(el('h2','','Review warnings'));
+    r.validation.errors.forEach(e=>v.append(el('div','banner bad',e)));
+    r.validation.warnings.forEach(w=>v.append(el('div','banner rv',w)));
+  }
+  box.append(v);
+  box.append(el('div','meta',`Confidence: overall ${(r.confidence.overall*100).toFixed(0)}% · critical ${(r.confidence.critical_fields*100).toFixed(0)}%. ${r.confidence.note}`));
+  const qg=el('div','grid2');
+  Object.entries(r.quality).forEach(([k,x])=>qg.append(el('span','',k.replace(/_/g,' ')),el('span','',String(x))));
+  const qd=el('details');qd.append(el('summary','','Image quality metrics'),qg);box.append(qd);
+  if(r.tables.length){const td=el('details');td.append(el('summary','','Tables ('+r.tables.length+')'),el('pre','',JSON.stringify(r.tables,null,2)));box.append(td)}
+  const tr=el('details');tr.append(el('summary','','Raw text (full transcription)'),el('pre','',r.full_transcription||'(no text)'));box.append(tr);
+  const act=el('div','row');act.style.marginTop='12px';
+  const json=()=>JSON.stringify(r,null,2);
+  act.append(btn('Copy JSON',()=>copy(json(),'JSON copied')),btn('Download JSON',()=>download(fileBase(it)+'.json','application/json',json())),btn('Download CSV',()=>download(fileBase(it)+'.csv','text/csv',csvOf(r))),btn('Copy all values',()=>copy(Object.entries(r.fields).map(([k,f])=>`${k}: ${f.value==null?'(not detected)':typeof f.value==='object'?JSON.stringify(f.value):f.value}`).join('\n'),'Values copied')),btn('Export batch JSON',exportBatch));
+  box.append(act);
+  if($('dbg').checked&&it.debug){
+    const dd=el('details');dd.open=true;
+    dd.append(el('summary','','Debug (not for end users)'),el('pre','',JSON.stringify({timings_ms:it.debug.timings,passes:it.debug.passes},null,2)));
+    box.append(dd);
+  }
+  function fieldRow(k,f){
+    const row=el('div','field'+(REV.has(f.status)?' rv':''));
+    const top=el('div','top');
+    top.append(el('span','k',CRITICAL_LABEL(k)),el('span','st '+(SCLS[f.status]||'s-q'),STXT[f.status]||f.status));
+    const val=f.value==null?(f.reason||'Not detected'):(typeof f.value==='object'?JSON.stringify(f.value):String(f.value));
+    const vv=el('div','v',val);
+    const meta=el('div','meta',`${f.source_type||f.source||'—'} · ${Math.round((f.confidence||0)*100)}% · passes agreeing ${f.evidence?.passes_agreeing??0}`);
+    row.append(top,vv,meta);
+    if(f.candidates)row.append(el('div','meta','Candidates: '+f.candidates.join('  |  ')));
+    if(f.value!=null)row.append(btn('Copy value',()=>copy(typeof f.value==='object'?JSON.stringify(f.value):String(f.value),'Value copied')));
+    return row;
+  }
+}
+const btn=(t,fn)=>{const b=el('button','',t);b.onclick=fn;return b};
+function fileBase(it){return it.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]+/g,'_')}
+function csvOf(r){
+  const rows=[['field','value','status','confidence','source']];
+  for(const[k,f]of Object.entries(r.fields))rows.push([k,f.value==null?'':typeof f.value==='object'?JSON.stringify(f.value):f.value,f.status,f.confidence,f.source||'']);
+  return'\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+}
+function download(name,type,text){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([text],{type}));a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1000)}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg)}catch{toast('Clipboard was blocked by the browser')}}
+function exportBatch(){
+  const rs=items.filter(x=>x.res).map(x=>({file:x.name,...x.res}));
+  if(!rs.length){toast('No completed results to export yet.');return}
+  download('neuroocr_batch.json','application/json',JSON.stringify(rs,null,2));
+}
+async function run(i){
+  if(running)return;running=true;cancelled=false;updateButtons();
+  try{await processItem(items[i])}finally{running=false;updateButtons()}
+}
+async function runMany(filter){
+  running=true;cancelled=false;updateButtons();
+  try{
+    for(let i=0;i<items.length;i++){
+      if(cancelled)break;
+      if(filter(items[i])){select(i);await processItem(items[i])}
+    }
+  }finally{running=false;updateButtons()}
+}
+
+/* ---------- events ---------- */
+const drop=$('drop');
+drop.onclick=()=>$('file').click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+$('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('prof').onchange=e=>{const it=items[sel];if(it){it.profile=e.target.value;toast('Profile set. Press Process to apply it.')}};
+$('run').onclick=()=>{if(sel>=0)run(sel)};
+$('cancel').onclick=()=>{cancelled=true;toast('Cancelling after the current OCR pass…')};
+$('all').onclick=()=>runMany(x=>x.status==='queued'||x.status==='failed'||x.status==='cancelled');
+$('retry').onclick=()=>runMany(x=>x.status==='failed');
+$('rm').onclick=()=>{
+  if(sel<0||running)return;
+  const it=items[sel];if(it.img)URL.revokeObjectURL(it.img.url);
+  items.splice(sel,1);
+  sel=items.length?Math.min(sel,items.length-1):-1;
+  if(sel>=0)select(sel);else{$('img').hidden=true;$('img').removeAttribute('src');$('imeta').textContent='No file selected.';renderQueue();renderResult();updateButtons()}
+};
+$('zin').onclick=()=>{zoom=Math.min(4,zoom*1.2);applyView()};
+$('zout').onclick=()=>{zoom=Math.max(0.3,zoom/1.2);applyView()};
+$('fit').onclick=()=>{zoom=1;applyView();$('stage').scrollTo({top:0,left:0})};
+$('reset').onclick=()=>{const it=items[sel];zoom=1;if(it){if(it.rot!==0){it.rot=0;toast('Rotation reset. Press Process to re-run OCR on the original orientation.')}}applyView()};
+const rotate=d=>{const it=items[sel];if(!it)return;it.rot=((it.rot+d)%360+360)%360;applyView();$('imeta').textContent=$('imeta').textContent.replace(/Rotation \d+°/,'Rotation '+it.rot+'°');if(it.res)toast('Rotation changed. Press Process to re-run OCR.')};
+$('rl').onclick=()=>rotate(-90);
+$('rr').onclick=()=>rotate(90);
+$('sys').textContent=window.Tesseract?'Engine: Tesseract.js 5.1.1 (in browser)':'Engine: unavailable (network)';
+setSteps(-1);$('steps').replaceChildren();$('bar').style.width='0%';$('status').textContent='Idle.';
+renderQueue();renderResult();updateButtons();
+</script>
+</body>
+</html>
