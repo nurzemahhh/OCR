@@ -195,7 +195,7 @@ function addrOf(t){
   const L=t.split(/\r?\n/).map(s=>s.trim()),i=L.findIndex(s=>/^(ALAMAT|ADDRESS)\b/i.test(s));
   if(i<0)return null;
   const out=[L[i].replace(/^(ALAMAT|ADDRESS)\s*[:\-]?\s*/i,'')];
-  for(let j=i+1;j<L.length&&out.length<6;j++){const s=L[j];if(!s||STOP.test(s)||/\d{6}-?\d{2}-?\d{4}/.test(s.replace(/\s/g,'')))break;out.push(s)}
+  for(let j=i+1;j<L.length&&out.length<6;j++){const s=L[j];if(!s)continue;if(STOP.test(s)||/\d{6}-?\d{2}-?\d{4}/.test(s.replace(/\s/g,'')))break;out.push(s)}
   return out.filter(Boolean).join(', ')||null;
 }
 function fromPasses(vals){
@@ -208,6 +208,19 @@ function fromPasses(vals){
   return{value:only.raw,status:only.n>=2?'HIGH_CONFIDENCE':'MEDIUM_CONFIDENCE',confidence:only.n>=2?0.93:0.78,source:'ocr_pass',source_type:'ocr',evidence:{passes_agreeing:only.n,total_passes:vals.length,validation_passed:null}};
 }
 const per=(P,fn)=>fromPasses(P.map(p=>fn(p.t)));
+const NAME_CHARS=/^[A-Za-z][A-Za-z .'\/\-]*$/;
+const ADDR_CHARS=/^[A-Za-z0-9][A-Za-z0-9 ,.'\/\-#()&]*$/;
+function charGuard(f,re,what){
+  if(!f.value)return f;
+  const parts=String(f.value).split(/,\s*/);
+  if(parts.every(p=>re.test(p.trim())))return f;
+  return{value:null,status:'REVIEW_REQUIRED',confidence:0.2,
+    reason:`${what} contains characters that cannot appear in a printed ${what.toLowerCase()} (possible OCR error). Not altered; verify against the card.`,
+    candidates:[f.value],source:f.source,source_type:'ocr',evidence:f.evidence};
+}
+const nameField=P=>charGuard(per(P,nameOf),NAME_CHARS,'Name');
+const addrField=P=>charGuard(per(P,addrOf),ADDR_CHARS,'Address');
+
 function genderOf(P,nr){
   const pr=per(P,t=>/\b(LELAKI|MALE)\b/i.test(t)?'Male':/\b(PEREMPUAN|FEMALE)\b/i.test(t)?'Female':null);
   if(pr.value||pr.status==='CONFLICT'||!nr.digits)return pr;
@@ -333,9 +346,9 @@ async function getWorker(){
 
 /* ---------- field extraction per family ---------- */
 const EXT={
-  mykad:(P,nr)=>({F:{identity_number:nr.field,name:per(P,nameOf),address:per(P,addrOf),citizenship:per(P,t=>lv(t,/(?:WARGANEGARA|CITIZENSHIP)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),gender:genderOf(P,nr)}}),
-  mypr:(P,nr)=>({F:{identity_number:nr.field,name:per(P,nameOf),address:per(P,addrOf),country_of_origin:per(P,t=>lv(t,/(?:COUNTRY OF ORIGIN|NEGARA ASAL)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,40})/i)||(/\bPNL\b/.test(t)?'PNL':null)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),residency_status:per(P,t=>lv(t,/(PERMANENT RESIDENT|PENDUDUK TETAP|CITIZEN)/i)),gender:genderOf(P,nr)}}),
-  dl:(P,nr)=>({F:{name:per(P,nameOf),identity_number:nr.field,nationality:per(P,t=>lv(t,/NATIONALITY\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),class:per(P,t=>lv(t,/(?:CLASS|KELAS)\s*[:\-]?\s*([A-Z0-9][A-Z0-9 ,\/]{0,30})/i)),valid_from:per(P,t=>lv(t,new RegExp(`(?:VALID FROM|DARI|ISSUED)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),valid_until:per(P,t=>lv(t,new RegExp(`(?:VALID UNTIL|VALID TO|HINGGA|EXPIRY)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),address:per(P,addrOf)}}),
+  mykad:(P,nr)=>({F:{identity_number:nr.field,name:nameField(P),address:addrField(P),citizenship:per(P,t=>lv(t,/(?:WARGANEGARA|CITIZENSHIP)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),gender:genderOf(P,nr)}}),
+  mypr:(P,nr)=>({F:{identity_number:nr.field,name:nameField(P),address:addrField(P),country_of_origin:per(P,t=>lv(t,/(?:COUNTRY OF ORIGIN|NEGARA ASAL)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,40})/i)||(/\bPNL\b/.test(t)?'PNL':null)),religion:per(P,t=>lv(t,/(?:AGAMA|RELIGION)\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),residency_status:per(P,t=>lv(t,/(PERMANENT RESIDENT|PENDUDUK TETAP|CITIZEN)/i)),gender:genderOf(P,nr)}}),
+  dl:(P,nr)=>({F:{name:nameField(P),identity_number:nr.field,nationality:per(P,t=>lv(t,/NATIONALITY\s*[:\-]?\s*([A-Z][A-Za-z ]{2,30})/i)),class:per(P,t=>lv(t,/(?:CLASS|KELAS)\s*[:\-]?\s*([A-Z0-9][A-Z0-9 ,\/]{0,30})/i)),valid_from:per(P,t=>lv(t,new RegExp(`(?:VALID FROM|DARI|ISSUED)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),valid_until:per(P,t=>lv(t,new RegExp(`(?:VALID UNTIL|VALID TO|HINGGA|EXPIRY)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),address:addrField(P)}}),
   passport:(P,nr,m,prof,W,E)=>{
     const F={};['document_type','type','country_code','passport_number','name','nationality','identity_number','date_of_birth','gender','place_of_birth','date_of_issue','date_of_expiry','issuing_office','mrz_line_1','mrz_line_2','mrz_check_digits_valid','mrz_structural_confidence'].forEach(k=>F[k]=NOT('Not present in the MRZ; visible-zone parsing is not implemented in this build'));
     if(prof==='mypass')F.identity_number=nr.field;
@@ -357,8 +370,8 @@ const EXT={
     const F={invoice_number:per(P,t=>lv(t,/(?:INVOICE|INV)\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]*)/i)),invoice_date:per(P,t=>lv(t,new RegExp(`(?:INVOICE DATE|DATE)\\s*[:\\-]?\\s*(${DATE_RE})`,'i'))),currency:per(P,t=>lv(t,/\b(MYR|RM|USD|SGD|EUR)\b/)),subtotal:per(P,t=>lv(t,/^\s*SUB\s*TOTAL[^\n\d]*([\d,]+\.\d{2})/im)),tax:per(P,t=>lv(t,/^\s*(?:SST|TAX|GST)[^\n\d]*([\d,]+\.\d{2})/im)),discount:per(P,t=>lv(t,/^\s*DISCOUNT[^\n\d]*([\d,]+\.\d{2})/im)),total:per(P,t=>lv(t,/^\s*(?:GRAND\s+)?TOTAL[^\n\d]*([\d,]+\.\d{2})/im)),line_items:{value:[],status:'NOT_DETECTED',confidence:0,reason:'Line-item table parsing is not implemented in this build; see full transcription',source:'none',evidence:{passes_agreeing:0,validation_passed:null}},payment_information:NOT('Not parsed in this build')};
     return{F,mismatch:true};
   },
-  ssm:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),registration_date:per(P,t=>lv(t,/(?:REGISTRATION DATE|TARIKH PENDAFTARAN|DATE OF REGISTRATION)\s*[:\-]?\s*([^\n]{6,20})/i)),business_type:per(P,t=>lv(t,/(?:BUSINESS TYPE|JENIS PERNIAGAAN)\s*[:\-]?\s*([^\n]{3,60})/i)),status:per(P,t=>lv(t,/STATUS\s*[:\-]?\s*([A-Z ]{4,30})/i)),registered_address:per(P,addrOf),nature_of_business:per(P,t=>lv(t,/(?:NATURE OF BUSINESS|NATURE OF BUSINESS \(AKTIVITI\))\s*[:\-]?\s*([^\n]{3,120})/i)),expiry_date:per(P,t=>lv(t,/(?:EXPIRY|TARIKH LUPUT|VALID UNTIL)\s*[:\-]?\s*([^\n]{6,20})/i))}}),
-  cidb:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),certificate_number:per(P,t=>lv(t,/(?:CERTIFICATE NO|CERT\.? NO|NO\.? SIJIL)\s*[:\-.]?\s*([A-Z0-9\-\/]{3,})/i)),grade:per(P,t=>lv(t,/\bGRADE\s*[:\-]?\s*(G\d|[A-Z]\d?)\b/i)),category:per(P,t=>lv(t,/CATEGORY\s*[:\-]?\s*([^\n]{3,60})/i)),specialisation:per(P,t=>lv(t,/(?:SPECIALISATION|SPECIALIZATION|KHUSUS)\s*[:\-]?\s*([^\n]{3,60})/i)),validity_until:per(P,t=>lv(t,/(?:VALID UNTIL|VALIDITY|SAH SEHINGGA)\s*[:\-]?\s*([^\n]{6,20})/i)),business_address:per(P,addrOf)}}),
+  ssm:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),registration_date:per(P,t=>lv(t,/(?:REGISTRATION DATE|TARIKH PENDAFTARAN|DATE OF REGISTRATION)\s*[:\-]?\s*([^\n]{6,20})/i)),business_type:per(P,t=>lv(t,/(?:BUSINESS TYPE|JENIS PERNIAGAAN)\s*[:\-]?\s*([^\n]{3,60})/i)),status:per(P,t=>lv(t,/STATUS\s*[:\-]?\s*([A-Z ]{4,30})/i)),registered_address:addrField(P),nature_of_business:per(P,t=>lv(t,/(?:NATURE OF BUSINESS|NATURE OF BUSINESS \(AKTIVITI\))\s*[:\-]?\s*([^\n]{3,120})/i)),expiry_date:per(P,t=>lv(t,/(?:EXPIRY|TARIKH LUPUT|VALID UNTIL)\s*[:\-]?\s*([^\n]{6,20})/i))}}),
+  cidb:(P)=>({F:{company_name:per(P,t=>lv(t,COMP)),registration_number:per(P,REG),certificate_number:per(P,t=>lv(t,/(?:CERTIFICATE NO|CERT\.? NO|NO\.? SIJIL)\s*[:\-.]?\s*([A-Z0-9\-\/]{3,})/i)),grade:per(P,t=>lv(t,/\bGRADE\s*[:\-]?\s*(G\d|[A-Z]\d?)\b/i)),category:per(P,t=>lv(t,/CATEGORY\s*[:\-]?\s*([^\n]{3,60})/i)),specialisation:per(P,t=>lv(t,/(?:SPECIALISATION|SPECIALIZATION|KHUSUS)\s*[:\-]?\s*([^\n]{3,60})/i)),validity_until:per(P,t=>lv(t,/(?:VALID UNTIL|VALIDITY|SAH SEHINGGA)\s*[:\-]?\s*([^\n]{6,20})/i)),business_address:addrField(P)}}),
   letter:(P)=>({F:{date:per(P,t=>lv(t,new RegExp(`\\b(${DATE_RE})\\b`,'i'))),reference:per(P,t=>lv(t,/(?:OUR REF|REF(?:ERENCE)?|RUJUKAN)\s*[:.\-]?\s*([^\n]{2,60})/i)),subject:per(P,t=>lv(t,/^\s*(?:RE|SUBJECT|PERIHAL)\s*[:\-]\s*([^\n]{2,120})/im)),salutation:per(P,t=>lv(t,/^\s*(DEAR\s[^\n]{2,60})/im)),closing:per(P,t=>lv(t,/(SINCERELY|YOURS FAITHFULLY|YOURS SINCERELY|REGARDS)[^\n]{0,40}/i))}}),
   report:(P)=>({F:{title:per(P,TITLE)}}),
   general:(P)=>({F:{document_type:{value:'General Document',status:'VERIFIED',confidence:1,source:'profile',source_type:'profile',evidence:{passes_agreeing:P.length,validation_passed:true}}}})
@@ -479,7 +492,9 @@ function select(i){
   sel=i;const it=items[i];
   $('prof').value=it.profile;
   const img=$('img');
-  if(it.img){img.src=it.img.url;img.hidden=false}else{img.hidden=true;img.removeAttribute('src')}
+  if(!it.img&&!it.previewUrl)it.previewUrl=URL.createObjectURL(it.file);
+  const src=it.img?it.img.url:it.previewUrl;
+  if(src){img.src=src;img.hidden=false}else{img.hidden=true;img.removeAttribute('src')}
   applyView();
   $('imeta').textContent=`${it.name} · ${fmtSize(it.size)} · ${it.img?it.img.img.naturalWidth+'×'+it.img.img.naturalHeight+' px':'dimensions after load'} · 1 page · Rotation ${it.rot}°`;
   renderQueue();renderResult();updateButtons();
@@ -603,14 +618,14 @@ $('all').onclick=()=>runMany(x=>x.status==='queued'||x.status==='failed'||x.stat
 $('retry').onclick=()=>runMany(x=>x.status==='failed');
 $('rm').onclick=()=>{
   if(sel<0||running)return;
-  const it=items[sel];if(it.img)URL.revokeObjectURL(it.img.url);
+  const it=items[sel];if(it.img)URL.revokeObjectURL(it.img.url);if(it.previewUrl)URL.revokeObjectURL(it.previewUrl);
   items.splice(sel,1);
   sel=items.length?Math.min(sel,items.length-1):-1;
   if(sel>=0)select(sel);else{$('img').hidden=true;$('img').removeAttribute('src');$('imeta').textContent='No file selected.';renderQueue();renderResult();updateButtons()}
 };
 $('zin').onclick=()=>{zoom=Math.min(4,zoom*1.2);applyView()};
 $('zout').onclick=()=>{zoom=Math.max(0.3,zoom/1.2);applyView()};
-$('fit').onclick=()=>{zoom=1;applyView();$('stage').scrollTo({top:0,left:0})};
+$('fit').onclick=()=>{zoom=1;applyView();$('stage').scrollTop=0;$('stage').scrollLeft=0};
 $('reset').onclick=()=>{const it=items[sel];zoom=1;if(it){if(it.rot!==0){it.rot=0;toast('Rotation reset. Press Process to re-run OCR on the original orientation.')}}applyView()};
 const rotate=d=>{const it=items[sel];if(!it)return;it.rot=((it.rot+d)%360+360)%360;applyView();$('imeta').textContent=$('imeta').textContent.replace(/Rotation \d+°/,'Rotation '+it.rot+'°');if(it.res)toast('Rotation changed. Press Process to re-run OCR.')};
 $('rl').onclick=()=>rotate(-90);
